@@ -41,7 +41,7 @@ jobs:
       - name: Build Windows application
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --windowed --onedir --name bburmasso --icon icon.ico --version-file version.txt --add-data "icon.png;." --add-data "fonts;fonts" --hidden-import generate --hidden-import recognize --hidden-import score --hidden-import vault --collect-all cryptography --collect-all cv2 main.py
+          pyinstaller --noconfirm --clean --windowed --onedir --name bburmasso --icon icon.ico --version-file version.txt --add-data "icon.png;." --add-data "fonts;fonts" --hidden-import generate --hidden-import recognize --hidden-import score --hidden-import learn --hidden-import vault --collect-all cryptography --collect-all cv2 main.py
       - name: Build installer
         shell: pwsh
         run: |
