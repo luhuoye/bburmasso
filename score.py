@@ -14,6 +14,6 @@ def run(root,result):
         return row[-1]
     total=errors=0;types={}
     for k,v in truth.items():
-        n=len(v['text']);e=dist(v['text'],pred.get(k,''));total+=n;errors+=e
+        n=len(v['text']);e=dist(v['text'],pred.get(k,{}).get('text',''));total+=n;errors+=e
         t=types.setdefault(v['type'],{'characters':0,'errors':0,'images':0});t['characters']+=n;t['errors']+=e;t['images']+=1
     return {'characters':total,'errors':errors,'accuracy':max(0,1-errors/max(1,total)),'by_type':types}

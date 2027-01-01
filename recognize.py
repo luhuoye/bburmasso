@@ -28,19 +28,26 @@ def templates():
     return out
 def recognize(folder):
     ts=templates(); results={}
-    for p in sorted(Path(folder).glob('*.png')):
+    for p in sorted(Path(folder).rglob('*')):
+        if p.suffix.lower() not in ('.png','.jpg','.jpeg','.bmp','.tif','.tiff'): continue
         im=np.array(Image.open(p).convert('L')); _,bw=cv2.threshold(im,0,255,cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)
         if np.mean(bw)>127: bw=255-bw
         cols=np.where(np.any(bw>0,axis=0))[0]
         groups=np.split(cols,np.where(np.diff(cols)>2)[0]+1) if len(cols) else []
-        s=''
+        s=''; items=[]
         for g in groups:
             if len(g)==0: continue
             a=norm(bw[:,g[0]:g[-1]+1])
             if a is None: continue
             a=a.astype(np.float32)/255
             c=min(ts,key=lambda t:float(np.mean((a-t[1])**2)))[0];s+=c
-        results[p.name]=s
+            ys=np.where(np.any(bw[:,g[0]:g[-1]+1]>0,axis=1))[0]
+            if len(ys):
+                x,y,x2,y2=int(g[0]),int(ys[0]),int(g[-1]+1),int(ys[-1]+1)
+                rgb=np.array(Image.open(p).convert('RGB'))[y:y2,x:x2]; mask=bw[y:y2,x:x2]>0
+                col=np.median(rgb[mask],axis=0).astype(int) if mask.any() else [0,0,0]
+                items.append({'text':c,'box':[x,y,x2,y2],'color':''.join(f'{v:02x}' for v in col)})
+        results[str(p.relative_to(folder))]={'text':s,'size':list(Image.open(p).size),'items':items}
     return results
 if __name__=='__main__':
     Path(sys.argv[2]).write_text(json.dumps(recognize(sys.argv[1]),ensure_ascii=False),encoding='utf-8')
