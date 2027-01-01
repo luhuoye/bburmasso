@@ -68,6 +68,6 @@ def run(root,n,level=1,weights=None):
         for b in boxes:
             if mat is not None:
                 x,y,x2,y2=b['box'];pts=np.float32([[[x,y],[x2,y],[x2,y2],[x,y2]]]);p=cv2.perspectiveTransform(pts,mat) if mat.shape==(3,3) else cv2.transform(pts,mat);p=p[0];b['box']=[float(p[:,0].min()),float(p[:,1].min()),float(p[:,0].max()),float(p[:,1].max())]
-        name='IMG'+uuid.uuid4().hex.upper()+'.png';im.save(imgs/name);labels[name]={'text':text,'type':kind,'layout':layout,'size':im.size,'boxes':boxes,'geometry':'approximate' if kind=='elastic' else 'bbox'}
+        name='IMG'+uuid.uuid4().hex.upper()+'.png';im.save(imgs/name);print(f'PROGRESS generate {i+1} {n}',flush=True);labels[name]={'text':text,'type':kind,'layout':layout,'size':im.size,'boxes':boxes,'geometry':'approximate' if kind=='elastic' else 'bbox'}
     (root/'private'/'truth.enc').write_bytes(enc.encrypt(json.dumps(labels,ensure_ascii=False).encode()))
     if n>=11650 and pool: (root.parent/'coverage_done').touch()

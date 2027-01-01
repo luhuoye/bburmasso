@@ -1,6 +1,8 @@
 import sys,os,json,uuid,tempfile,shutil
 from pathlib import Path
 if len(sys.argv)>1 and sys.argv[1]=='--worker':
+    if os.environ.get('BBUR_PROGRESS_FILE'):
+        sys.stdout=open(os.environ['BBUR_PROGRESS_FILE'],'a',encoding='utf-8',buffering=1)
     try:
         mode=sys.argv[2];a=sys.argv[3:]
         if mode=='generate':
@@ -22,7 +24,7 @@ if len(sys.argv)>1 and sys.argv[1]=='--worker':
     sys.exit(0)
 from PySide6.QtWidgets import *
 from PySide6.QtGui import QPixmap,QIcon,QTextDocument
-from PySide6.QtCore import QProcess,Qt,QUrl
+from PySide6.QtCore import QProcess,Qt,QUrl,QTimer,QProcessEnvironment
 from common import BASE
 import psutil
 class Window(QMainWindow):
@@ -42,10 +44,14 @@ class Window(QMainWindow):
         self.level=QComboBox();self.level.addItems(['基础','中等','高级']);self.level.setCurrentIndex(cap)
         for i in range(cap+1,3):self.level.model().item(i).setEnabled(False)
         g.addWidget(QLabel('生成难度'));g.addWidget(self.level)
-        self.endless=QCheckBox('无尽模式：每轮5000张，自动评分并调整');g.addWidget(self.endless)
-        self.rounds=QSpinBox();self.rounds.setRange(1,100);self.rounds.setValue(1);g.addWidget(QLabel('普通模式批次数'));g.addWidget(self.rounds)
+        g.addWidget(QLabel('批次模式：每批生成后识别、评分并调整下一批'))
+        self.rounds=QSpinBox();self.rounds.setRange(1,100);self.rounds.setValue(1);g.addWidget(QLabel('批次数量'));g.addWidget(self.rounds)
         b=QPushButton('开始生成与测试');g.addWidget(b);b.clicked.connect(self.start)
         b=QPushButton('暂停（当前阶段结束后停止）');g.addWidget(b);b.clicked.connect(self.stop)
+        self.genprogress=QProgressBar();self.recprogress=QProgressBar()
+        g.addWidget(QLabel('当前批次：图片生成'));g.addWidget(self.genprogress)
+        g.addWidget(QLabel('当前批次：图片识别'));g.addWidget(self.recprogress)
+        self.accuracy=QLabel('识别正确率：—');self.accuracy.setTextFormat(Qt.RichText);g.addWidget(self.accuracy)
         self.genlog=QPlainTextEdit();self.genlog.setReadOnly(True);g.addWidget(self.genlog)
         rec=QWidget();r=QVBoxLayout(rec);tabs.addTab(rec,'图片识别测试')
         bar=QHBoxLayout();r.addLayout(bar)
@@ -67,22 +73,55 @@ class Window(QMainWindow):
     def worker(self,mode,args,done):
         if self.proc:return
         p=QProcess(self);self.proc=p;p.setProcessChannelMode(QProcess.MergedChannels)
-        p.readyReadStandardOutput.connect(lambda:self.log.appendPlainText(bytes(p.readAllStandardOutput()).decode('utf-8','replace')))
+        buffer=['']
+        def output():
+            buffer[0]+=bytes(p.readAllStandardOutput()).decode('utf-8','replace')
+            lines=buffer[0].split('\n');buffer[0]=lines.pop()
+            for line in lines:
+                if line.startswith('PROGRESS '):
+                    try:
+                        _,phase,current,total=line.split();bar=self.genprogress if phase=='generate' else self.recprogress
+                        bar.setRange(0,int(total));bar.setValue(int(current))
+                    except (ValueError,TypeError):self.log.appendPlainText(line)
+                elif line:self.log.appendPlainText(line)
+        p.readyReadStandardOutput.connect(output)
+        progress=Path(tempfile.gettempdir())/('bbur_progress_'+uuid.uuid4().hex+'.txt')
+        env=QProcessEnvironment.systemEnvironment();env.insert('BBUR_PROGRESS_FILE',str(progress));p.setProcessEnvironment(env)
+        timer=QTimer(self);timer.setInterval(200);offset=[0]
+        def poll():
+            try:
+                if progress.exists():
+                    with progress.open('rb') as f:
+                        f.seek(offset[0]);data=f.read();offset[0]=f.tell()
+                    if data:
+                        for line in data.decode('utf-8','replace').splitlines():
+                            if line.startswith('PROGRESS '):
+                                _,phase,current,total=line.split();bar=self.genprogress if phase=='generate' else self.recprogress
+                                bar.setRange(0,int(total));bar.setValue(int(current))
+            except (OSError,ValueError):pass
+        timer.timeout.connect(poll);timer.start()
+        def cleanup(*unused):
+            poll();timer.stop();timer.deleteLater()
+            try:progress.unlink(missing_ok=True)
+            except OSError:pass
+        p.finished.connect(cleanup)
+        p.finished.connect(finish)
         def finish(code,status):
             self.proc=None;p.deleteLater()
             if code==0:done()
             else:self.auto=False;QMessageBox.warning(self,'任务失败','请查看临时目录 bburmasso-error.txt。')
-        p.finished.connect(finish)
+        
         p.errorOccurred.connect(lambda e:self.log.appendPlainText(str(e)))
         if getattr(sys,'frozen',False):p.start(sys.executable,['--worker',mode,*map(str,args)])
         else:p.start(sys.executable,[str(Path(__file__).resolve()),'--worker',mode,*map(str,args)])
     def start(self):
         if self.proc:return
-        self.pause=False;self.auto=True;self.left=self.rounds.value();self.forever=self.endless.isChecked();self.difficulty=self.level.currentIndex();self.nextbatch()
+        self.pause=False;self.auto=True;self.left=self.rounds.value();self.difficulty=self.level.currentIndex();self.nextbatch()
     def nextbatch(self):
         if not self.safe():return
+        self.genprogress.setRange(0,100);self.genprogress.setValue(0);self.recprogress.setRange(0,100);self.recprogress.setValue(0)
         self.root=self.png/('batch_'+uuid.uuid4().hex[:12]);n=5000 if (self.png/'coverage_done').exists() else 11650
-        self.genlog.appendPlainText(f'生成 {n} 张：'+str(self.root))
+        self.genlog.appendPlainText(f'第 {self.rounds.value()-self.left+1} 批，生成 {n} 张：'+str(self.root))
         self.worker('generate',[self.root,n,self.difficulty,json.dumps(self.weights)],lambda:self.recognize(self.root/'images',True) if self.safe() else None)
     def manual(self):
         if self.proc:return
@@ -104,8 +143,9 @@ class Window(QMainWindow):
         def done():
             d=json.loads(out.read_text());self.weights={k:1+4*v['errors']/max(1,v['characters']) for k,v in d['by_type'].items()}
             self.genlog.appendPlainText(f"准确率 {d['accuracy']:.2%}，错误 {d['errors']}；已调整下一批权重。")
+            self.accuracy.setText(f'识别正确率：<span style="background-color:#fff176;color:#111;font-weight:bold">{d["accuracy"]:.2%}</span>')
             self.left-=1
-            if self.auto and (self.forever or self.left>0):self.nextbatch()
+            if self.auto and self.left>0:self.nextbatch()
             else:self.auto=False;self.genlog.appendPlainText('流程停止。')
         self.worker('score',[self.root,self.out,out],done)
     def show_image(self,name):

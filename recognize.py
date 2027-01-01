@@ -28,8 +28,8 @@ def templates():
     return out
 def recognize(folder):
     ts=templates(); results={}
-    for p in sorted(Path(folder).rglob('*')):
-        if p.suffix.lower() not in ('.png','.jpg','.jpeg','.bmp','.tif','.tiff'): continue
+    paths=[p for p in sorted(Path(folder).rglob('*')) if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg','.bmp','.tif','.tiff')]
+    for i,p in enumerate(paths):
         im=np.array(Image.open(p).convert('L')); _,bw=cv2.threshold(im,0,255,cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)
         if np.mean(bw)>127: bw=255-bw
         cols=np.where(np.any(bw>0,axis=0))[0]
@@ -48,6 +48,7 @@ def recognize(folder):
                 col=np.median(rgb[mask],axis=0).astype(int) if mask.any() else [0,0,0]
                 items.append({'text':c,'box':[x,y,x2,y2],'color':''.join(f'{v:02x}' for v in col)})
         results[str(p.relative_to(folder))]={'text':s,'size':list(Image.open(p).size),'items':items}
+        print(f'PROGRESS recognize {i+1} {len(paths)}',flush=True)
     return results
 if __name__=='__main__':
     Path(sys.argv[2]).write_text(json.dumps(recognize(sys.argv[1]),ensure_ascii=False),encoding='utf-8')
