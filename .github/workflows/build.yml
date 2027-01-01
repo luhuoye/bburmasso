@@ -21,7 +21,21 @@ jobs:
       - name: Download Simplified Chinese installer language
         shell: pwsh
         run: |
-          Invoke-WebRequest https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl -OutFile ChineseSimplified.isl
+          $ErrorActionPreference = 'Stop'
+          $urls = @(
+            'https://raw.githubusercontent.com/kira-96/Inno-Setup-Chinese-Simplified-Translation/main/ChineseSimplified.isl',
+            'https://raw.githubusercontent.com/BCUninstaller/Bulk-Crap-Uninstaller/master/installer/lang/ChineseSimplified.isl'
+          )
+          $ok = $false
+          foreach ($url in $urls) {
+            try {
+              Invoke-WebRequest -Uri $url -OutFile ChineseSimplified.isl -TimeoutSec 60
+              if (!(Select-String -Path ChineseSimplified.isl -Pattern '^\[LangOptions\]' -Quiet)) { throw 'Invalid language file' }
+              $ok = $true
+              break
+            } catch { Write-Warning "Language download failed: $url" }
+          }
+          if (!$ok) { throw 'Cannot download Simplified Chinese language file' }
       - name: Create icon
         run: python -c "from PIL import Image; Image.open('icon.png').convert('RGBA').save('icon.ico',sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
       - name: Build Windows application
