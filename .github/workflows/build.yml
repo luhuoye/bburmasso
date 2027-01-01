@@ -1,0 +1,54 @@
+name: new workflow
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Check fonts
+        shell: pwsh
+        run: |
+          $fonts = Get-ChildItem fonts -Include *.ttf,*.otf -Recurse
+          if (-not $fonts) { throw '请先将有授权的彝文字体上传到 fonts 文件夹' }
+      - name: Create icon
+        run: python -c "from PIL import Image; Image.open('icon.png').convert('RGBA').save('icon.ico',sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+      - name: Build Windows application
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir --name bburmasso --icon icon.ico --version-file version.txt --add-data "icon.png;." --add-data "fonts;fonts" --hidden-import generate --hidden-import recognize --hidden-import score --collect-all cv2 main.py
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+      - name: Split installer without recompression
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force parts | Out-Null
+          $seven = "$env:ProgramFiles\7-Zip\7z.exe"
+          & $seven a -t7z -mx=0 -v95m "parts\bburmasso-1.0.0.7z" ".\release\bburmasso-1.0.0-Setup.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Split failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bburmasso-1.0.0-install-parts
+          path: parts/*
+          compression-level: 0
+
+      - name: Publish individual volumes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "bburmasso-1.0.0-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create $tag --title "bburmasso 1.0.0 build ${{ github.run_number }}" --notes "Download all 7z volumes into one folder, then extract the first volume." parts/*
+          if ($LASTEXITCODE -ne 0) { throw 'Release failed' }
