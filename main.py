@@ -53,6 +53,9 @@ class Window(QMainWindow):
         g.addWidget(QLabel('当前批次：图片识别'));g.addWidget(self.recprogress)
         self.accuracy=QLabel('识别正确率：—');self.accuracy.setTextFormat(Qt.RichText);g.addWidget(self.accuracy)
         self.genlog=QPlainTextEdit();self.genlog.setReadOnly(True);g.addWidget(self.genlog)
+        refresh=QPushButton('更新');g.addWidget(refresh);refresh.clicked.connect(self.refresh_status)
+        self.statuslabel=QLabel('状态：空闲');g.addWidget(self.statuslabel)
+        self.laststatus='空闲';self.active_progress=None;self.poll_now=None
         rec=QWidget();r=QVBoxLayout(rec);tabs.addTab(rec,'图片识别测试')
         bar=QHBoxLayout();r.addLayout(bar)
         for label,fn in [('选择图片文件夹',self.manual),('选择PDF',self.pdf),('导出当前Word',self.export)]:
@@ -61,6 +64,12 @@ class Window(QMainWindow):
         self.image=QLabel('选择图片');self.image.setAlignment(Qt.AlignCenter);split.addWidget(self.image)
         self.result=QTextBrowser();split.addWidget(self.result);self.list.currentTextChanged.connect(self.show_image)
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumHeight(100);r.addWidget(self.log);self.tabs=tabs
+    def refresh_status(self):
+        if self.poll_now:self.poll_now()
+        state=self.proc.state() if self.proc else QProcess.NotRunning
+        names={QProcess.NotRunning:'未运行',QProcess.Starting:'启动中',QProcess.Running:'运行中'}
+        msg=f'状态：{self.laststatus}；进程：{names.get(state, str(state))}；生成 {self.genprogress.value()}/{self.genprogress.maximum()}；识别 {self.recprogress.value()}/{self.recprogress.maximum()}'
+        self.statuslabel.setText(msg);self.genlog.appendPlainText(msg)
     def stop(self):self.pause=True;self.auto=False;self.genlog.appendPlainText('已请求暂停，当前阶段结束后停止。')
     def safe(self):
         if self.pause:return False
@@ -72,6 +81,7 @@ class Window(QMainWindow):
         return True
     def worker(self,mode,args,done):
         if self.proc:return
+        self.laststatus={'generate':'生成图片','recognize':'识别图片','score':'评分','pdf':'转换PDF'}.get(mode,mode);self.statuslabel.setText('状态：'+self.laststatus)
         p=QProcess(self);self.proc=p;p.setProcessChannelMode(QProcess.MergedChannels)
         buffer=['']
         def output():
@@ -99,19 +109,29 @@ class Window(QMainWindow):
                                 _,phase,current,total=line.split();bar=self.genprogress if phase=='generate' else self.recprogress
                                 bar.setRange(0,int(total));bar.setValue(int(current))
             except (OSError,ValueError):pass
+        self.poll_now=poll
         timer.timeout.connect(poll);timer.start()
         def cleanup(*unused):
-            poll();timer.stop();timer.deleteLater()
+            poll();self.poll_now=None;timer.stop();timer.deleteLater()
             try:progress.unlink(missing_ok=True)
             except OSError:pass
         p.finished.connect(cleanup)
-        p.finished.connect(finish)
         def finish(code,status):
             self.proc=None;p.deleteLater()
             if code==0:done()
-            else:self.auto=False;QMessageBox.warning(self,'任务失败','请查看临时目录 bburmasso-error.txt。')
+            else:
+                self.auto=False;self.laststatus='失败';self.statuslabel.setText('状态：失败')
+                err=Path(tempfile.gettempdir())/'bburmasso-error.txt'
+                detail=err.read_text(encoding='utf-8',errors='replace') if err.exists() else f'退出码 {code}'
+                self.genlog.appendPlainText(detail);QMessageBox.warning(self,'任务失败',detail)
         
-        p.errorOccurred.connect(lambda e:self.log.appendPlainText(str(e)))
+        p.finished.connect(finish)
+        def failed(e):
+            self.genlog.appendPlainText('进程错误：'+p.errorString())
+            self.log.appendPlainText(p.errorString())
+            if e==QProcess.FailedToStart:
+                self.proc=None;self.auto=False;cleanup();p.deleteLater()
+        p.errorOccurred.connect(failed)
         if getattr(sys,'frozen',False):p.start(sys.executable,['--worker',mode,*map(str,args)])
         else:p.start(sys.executable,[str(Path(__file__).resolve()),'--worker',mode,*map(str,args)])
     def start(self):
@@ -146,7 +166,7 @@ class Window(QMainWindow):
             self.accuracy.setText(f'识别正确率：<span style="background-color:#fff176;color:#111;font-weight:bold">{d["accuracy"]:.2%}</span>')
             self.left-=1
             if self.auto and self.left>0:self.nextbatch()
-            else:self.auto=False;self.genlog.appendPlainText('流程停止。')
+            else:self.auto=False;self.laststatus='已完成';self.statuslabel.setText('状态：已完成');self.genlog.appendPlainText('流程停止。')
         self.worker('score',[self.root,self.out,out],done)
     def show_image(self,name):
         if not name or not self.folder:return
