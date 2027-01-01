@@ -1,20 +1,27 @@
 [Setup]
 AppId=bburmasso
 AppName=bburmasso
-AppVersion=1.0.0
+AppVersion=1.0.1
 AppPublisher=泸沽实验三班
-DefaultDirName={autopf}\bburmasso
+DefaultDirName={localappdata}\Programs\bburmasso
 DisableDirPage=no
+DisableWelcomePage=yes
+DisableReadyPage=yes
+DisableFinishedPage=yes
+DisableProgramGroupPage=yes
 OutputDir=release
-OutputBaseFilename=bburmasso-1.0.0-Setup
+OutputBaseFilename=bburmasso-1.0.1-Setup
 Compression=lzma2
 SolidCompression=yes
 SetupIconFile=icon.ico
 UninstallDisplayIcon={app}\bburmasso.exe
-PrivilegesRequired=admin
+PrivilegesRequired=lowest
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 [Files]
 Source: "dist\bburmasso\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+[Dirs]
+Name: "{app}\png"
 [Icons]
-Name: "{autoprograms}\bburmasso"; Filename: "{app}\bburmasso.exe"
+Name: "{autodesktop}\bburmasso"; Filename: "{app}\bburmasso.exe"; WorkingDir: "{app}"
+Name: "{autoprograms}\bburmasso"; Filename: "{app}\bburmasso.exe"; WorkingDir: "{app}"

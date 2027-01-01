@@ -1,19 +1,19 @@
-import json,os
+import json
 from pathlib import Path
 from cryptography.fernet import Fernet
+from vault import getkey
 
 def run(root,result):
-    truth=json.loads(Fernet(os.environ['BBURMASSO_KEY'].encode()).decrypt((Path(root)/'private/truth.enc').read_bytes()))
-    pred=json.loads(Path(result).read_text(encoding='utf-8'))
+    root=Path(root);truth=json.loads(Fernet(getkey(root)).decrypt((root/'private/truth.enc').read_bytes()));pred=json.loads(Path(result).read_text(encoding='utf-8'))
     def dist(a,b):
         row=list(range(len(b)+1))
         for i,x in enumerate(a,1):
             nxt=[i]
-            for j,y in enumerate(b,1): nxt.append(min(nxt[-1]+1,row[j]+1,row[j-1]+(x!=y)))
+            for j,y in enumerate(b,1):nxt.append(min(nxt[-1]+1,row[j]+1,row[j-1]+(x!=y)))
             row=nxt
         return row[-1]
-    total=errors=0; types={}
+    total=errors=0;types={}
     for k,v in truth.items():
-        n=len(v['text']); e=dist(v['text'],pred.get(k,''));total+=n;errors+=e
+        n=len(v['text']);e=dist(v['text'],pred.get(k,''));total+=n;errors+=e
         t=types.setdefault(v['type'],{'characters':0,'errors':0,'images':0});t['characters']+=n;t['errors']+=e;t['images']+=1
     return {'characters':total,'errors':errors,'accuracy':max(0,1-errors/max(1,total)),'by_type':types}
