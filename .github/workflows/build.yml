@@ -52,13 +52,17 @@ jobs:
       - name: Split installer without recompression
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force parts | Out-Null
-          $seven = "$env:ProgramFiles\7-Zip\7z.exe"
-          & $seven a -t7z -mx=0 -v95m "parts\bburmasso-1.0.2.7z" ".\release\bburmasso-1.0.2-Setup.exe"
+          $seven = "$env:ProgramFiles\\7-Zip\\7z.exe"
+          $setup = Join-Path (Get-Location) 'release\\bburmasso-1.0.3-Setup.exe'
+          if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw "Installer not found: $setup" }
+          & $seven a -t7z -mx=0 -v95m "parts\\bburmasso-1.0.3.7z" $setup
           if ($LASTEXITCODE -ne 0) { throw 'Split failed' }
+          if (!(Get-ChildItem parts -File)) { throw 'No volumes created' }
       - uses: actions/upload-artifact@v4
         with:
-          name: bburmasso-1.0.2-install-parts
+          name: bburmasso-1.0.3-install-parts
           path: parts/*
           compression-level: 0
 
@@ -67,6 +71,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "bburmasso-1.0.2-build-${{ github.run_number }}-${{ github.run_attempt }}"
-          gh release create $tag --title "bburmasso 1.0.2 build ${{ github.run_number }}" --notes "Download all 7z volumes into one folder, then extract the first volume." parts/*
+          $tag = "bburmasso-1.0.3-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create $tag --title "bburmasso 1.0.3 build ${{ github.run_number }}" --notes "Download all 7z volumes into one folder, then extract the first volume." parts/*
           if ($LASTEXITCODE -ne 0) { throw 'Release failed' }
