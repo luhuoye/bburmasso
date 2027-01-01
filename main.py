@@ -9,10 +9,11 @@ if len(sys.argv)>1 and sys.argv[1]=='--worker':
             import generate;generate.run(a[0],int(a[1]),int(a[2]),json.loads(a[3]))
         elif mode=='recognize':
             import recognize
-            Path(a[1]).write_text(json.dumps(recognize.recognize(a[0]),ensure_ascii=False),encoding='utf-8')
+            Path(a[1]).write_text(json.dumps(recognize.recognize(a[0], a[2] if len(a)>2 else None),ensure_ascii=False),encoding='utf-8')
         elif mode=='score':
             import score
             Path(a[2]).write_text(json.dumps(score.run(a[0],a[1])),encoding='utf-8')
+            import learn;learn.update(a[0],a[1])
         elif mode=='pdf':
             import fitz
             out=Path(a[1]);out.mkdir(parents=True,exist_ok=True)
@@ -29,11 +30,12 @@ from common import BASE
 import psutil
 class Window(QMainWindow):
     def __init__(self):
-        super().__init__();self.setWindowTitle('bburmasso 1.0.2');self.resize(1250,800);self.setWindowIcon(QIcon(str(BASE/'icon.png')))
+        super().__init__();self.setWindowTitle('bburmasso 1.0.3');self.resize(1250,800);self.setWindowIcon(QIcon(str(BASE/'icon.png')))
         self.proc=None;self.root=None;self.results={};self.weights={};self.auto=False;self.pause=False;self.folder=None
         self.home=Path(sys.executable).parent if getattr(sys,'frozen',False) else BASE
         self.png=self.home/'png'
-        try:self.png.mkdir(parents=True,exist_ok=True)
+        try:
+            self.png.mkdir(parents=True,exist_ok=True)
         except OSError:
             QMessageBox.warning(self,'权限','无法写入安装目录 png，请选择有写入权限的安装位置。')
         tabs=QTabWidget();self.setCentralWidget(tabs)
@@ -157,11 +159,12 @@ class Window(QMainWindow):
         def done():
             self.results=json.loads(self.out.read_text(encoding='utf-8'));self.list.clear();self.list.addItems(list(self.results))
             if automatic:self.evaluate()
-        self.worker('recognize',[folder,self.out],done)
+        self.worker('recognize',[folder,self.out,self.png/'learned.enc'],done)
     def evaluate(self):
         out=Path(tempfile.gettempdir())/('bbur_score_'+uuid.uuid4().hex+'.json')
         def done():
             d=json.loads(out.read_text());self.weights={k:1+4*v['errors']/max(1,v['characters']) for k,v in d['by_type'].items()}
+            self.weights['weak_chars']=d.get('weak_chars',{})
             self.genlog.appendPlainText(f"准确率 {d['accuracy']:.2%}，错误 {d['errors']}；已调整下一批权重。")
             self.accuracy.setText(f'识别正确率：<span style="background-color:#fff176;color:#111;font-weight:bold">{d["accuracy"]:.2%}</span>')
             self.left-=1

@@ -26,8 +26,11 @@ def templates():
         except Exception: continue
     if not out: raise RuntimeError('没有可用的彝文字体')
     return out
-def recognize(folder):
+def recognize(folder, model=None):
     ts=templates(); results={}
+    if model:
+        import learn
+        ts.extend(learn.load(model))
     paths=[p for p in sorted(Path(folder).rglob('*')) if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg','.bmp','.tif','.tiff')]
     for i,p in enumerate(paths):
         im=np.array(Image.open(p).convert('L')); _,bw=cv2.threshold(im,0,255,cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)

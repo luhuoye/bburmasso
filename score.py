@@ -1,4 +1,5 @@
 import json
+from difflib import SequenceMatcher
 from pathlib import Path
 from cryptography.fernet import Fernet
 from vault import getkey
@@ -12,8 +13,13 @@ def run(root,result):
             for j,y in enumerate(b,1):nxt.append(min(nxt[-1]+1,row[j]+1,row[j-1]+(x!=y)))
             row=nxt
         return row[-1]
-    total=errors=0;types={}
+    total=errors=0;types={};weak={}
     for k,v in truth.items():
+        a=v['text']; b=pred.get(k,{}).get('text','')
+        for op,i,j,_,_ in SequenceMatcher(None,a,b,autojunk=False).get_opcodes():
+            if op in ('replace','delete'):
+                for c in a[i:j]:
+                    if 0xA000<=ord(c)<=0xA48C: weak[c]=weak.get(c,0)+1
         n=len(v['text']);e=dist(v['text'],pred.get(k,{}).get('text',''));total+=n;errors+=e
         t=types.setdefault(v['type'],{'characters':0,'errors':0,'images':0});t['characters']+=n;t['errors']+=e;t['images']+=1
-    return {'characters':total,'errors':errors,'accuracy':max(0,1-errors/max(1,total)),'by_type':types}
+    return {'characters':total,'errors':errors,'accuracy':max(0,1-errors/max(1,total)),'by_type':types,'weak_chars':weak}

@@ -24,6 +24,10 @@ def run(root,n,level=1,weights=None):
     kinds=KINDS[:5] if level==0 else KINDS
     for i in range(n):
         text=pool[i] if i<len(pool) else rng.choice(alphabet)
+        weak=(weights or {}).get('weak_chars',{})
+        if weak and i>=len(pool) and rng.random()<0.65:
+            candidates=[c for c in weak if c in alphabet]
+            if candidates: text=rng.choices(candidates,weights=[max(1,weak[c]) for c in candidates],k=1)[0]
         if i in long: text+=''.join(rng.choices(alphabet,k=rng.randint(10,18)))
         if i in mixed: text+=rng.choice(['ABC','abc','123','!?','，。','中文','汉字'])
         size=rng.randint(28,64); font=ImageFont.truetype(str(f),size)
@@ -59,7 +63,7 @@ def run(root,n,level=1,weights=None):
         elif kind in ('noise','stain','damage'):
             d=ImageDraw.Draw(im)
             for _ in range(rng.randint(30,180)):
-                x=rng.randrange(w);y=rng.randrange(h);r=rng.randint(1,18 if kind=='stain' else 5);col=rng.choice(['#9b8b73','#594f42','#3e5365','#bcb0a0']);b=(x,y,x+r,y+r)
+                x=rng.randrange(w);y=rng.randrange(h);r=rng.randint(1,max(1,int(size*0.025))) if kind=='noise' else rng.randint(1,18 if kind=='stain' else 5);col=rng.choice(['#9b8b73','#594f42','#3e5365','#bcb0a0']);b=(x,y,x+r,y+r)
                 if rng.randrange(3)==0:d.rectangle(b,fill=col)
                 elif rng.randrange(2):d.ellipse(b,fill=col)
                 else:d.polygon([(x,y),(x+r,y+r),(x-r,y+r)],fill=col)
