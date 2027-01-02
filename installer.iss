@@ -1,7 +1,7 @@
 [Setup]
 AppId=bburmasso
 AppName=bburmasso
-AppVersion=1.0.3
+AppVersion=1.0.4
 AppPublisher=泸沽实验三班
 DefaultDirName={localappdata}\Programs\bburmasso
 DisableDirPage=no
@@ -10,7 +10,7 @@ DisableReadyPage=yes
 DisableFinishedPage=yes
 DisableProgramGroupPage=yes
 OutputDir=release
-OutputBaseFilename=bburmasso-1.0.3-Setup
+OutputBaseFilename=bburmasso-1.0.4-Setup
 Compression=lzma2
 SolidCompression=yes
 SetupIconFile=icon.ico

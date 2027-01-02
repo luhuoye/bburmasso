@@ -21,7 +21,7 @@ def run(root,n,level=1,weights=None):
     pool=alphabet*10 if not (root.parent/'coverage_done').exists() else []; rng.shuffle(pool)
     # First ten copies per character are guaranteed; longer mixed lines supplement coverage.
     mixed=set(rng.sample(range(n),math.ceil(n/2))); long=set(rng.sample(range(n),math.ceil(n/2)))
-    kinds=KINDS[:5] if level==0 else KINDS
+    kinds=KINDS[:5] if level<=0 else KINDS
     for i in range(n):
         text=pool[i] if i<len(pool) else rng.choice(alphabet)
         weak=(weights or {}).get('weak_chars',{})
@@ -46,14 +46,16 @@ def run(root,n,level=1,weights=None):
             d.text((x,y),c,font=ff,fill=color); b=d.textbbox((x,y),c,font=ff);boxes.append({'text':c,'box':list(b),'size':fs,'color':color})
         kind=rng.choices(kinds,weights=[max(.1,float((weights or {}).get(k,1))) for k in kinds])[0]
         # Geometry is recorded in image coordinates; transform bounding boxes with the same mapping.
-        mat=None
-        if kind=='gaussian': im=im.filter(ImageFilter.GaussianBlur(rng.uniform(.3,6)))
+        mat=None; parameters={}
+        if kind=='gaussian':
+            radius=rng.uniform(.1,1.2) if level<0 else rng.uniform(.3,6)
+            parameters['radius']=radius; im=im.filter(ImageFilter.GaussianBlur(radius))
         elif kind=='motion':
-            k=rng.choice([3,5,9,15]);ker=np.zeros((k,k),np.float32);ker[k//2,:]=1/k;im=Image.fromarray(cv2.filter2D(np.asarray(im),-1,ker))
+            k=rng.choice([3,5] if level<0 else [3,5,9,15]);ker=np.zeros((k,k),np.float32);ker[k//2,:]=1/k;im=Image.fromarray(cv2.filter2D(np.asarray(im),-1,ker))
         elif kind=='rotate':
-            angle=rng.uniform(-25,25);mat=cv2.getRotationMatrix2D((w/2,h/2),angle,1);im=Image.fromarray(cv2.warpAffine(np.asarray(im),mat,(w,h),borderValue=Image.new('RGB',(1,1),bg).getpixel((0,0))))
+            angle=rng.uniform(-8,8) if level<0 else rng.uniform(-25,25);mat=cv2.getRotationMatrix2D((w/2,h/2),angle,1);im=Image.fromarray(cv2.warpAffine(np.asarray(im),mat,(w,h),borderValue=Image.new('RGB',(1,1),bg).getpixel((0,0))))
         elif kind=='perspective':
-            src=np.float32([[0,0],[w-1,0],[w-1,h-1],[0,h-1]]);dx=w*.08;dy=h*.08;dst=np.float32([[dx,dy],[w-1-dx,0],[w-1,h-1-dy],[0,h-1]])
+            src=np.float32([[0,0],[w-1,0],[w-1,h-1],[0,h-1]]);dx=w*(.025 if level<0 else .08);dy=h*(.025 if level<0 else .08);dst=np.float32([[dx,dy],[w-1-dx,0],[w-1,h-1-dy],[0,h-1]])
             mat=cv2.getPerspectiveTransform(src,dst);im=Image.fromarray(cv2.warpPerspective(np.asarray(im),mat,(w,h),borderValue=Image.new('RGB',(1,1),bg).getpixel((0,0))))
         elif kind=='stretch':
             sx,sy=rng.choice([(1.5,1),(1,1.5)]);im=im.resize((int(w*sx),int(h*sy)));mat=np.array([[sx,0,0],[0,sy,0]])
@@ -72,6 +74,6 @@ def run(root,n,level=1,weights=None):
         for b in boxes:
             if mat is not None:
                 x,y,x2,y2=b['box'];pts=np.float32([[[x,y],[x2,y],[x2,y2],[x,y2]]]);p=cv2.perspectiveTransform(pts,mat) if mat.shape==(3,3) else cv2.transform(pts,mat);p=p[0];b['box']=[float(p[:,0].min()),float(p[:,1].min()),float(p[:,0].max()),float(p[:,1].max())]
-        name='IMG'+uuid.uuid4().hex.upper()+'.png';im.save(imgs/name);print(f'PROGRESS generate {i+1} {n}',flush=True);labels[name]={'text':text,'type':kind,'layout':layout,'size':im.size,'boxes':boxes,'geometry':'approximate' if kind=='elastic' else 'bbox'}
+        name='IMG'+uuid.uuid4().hex.upper()+'.png';im.save(imgs/name);print(f'PROGRESS generate {i+1} {n}',flush=True);labels[name]={'text':text,'type':kind,'layout':layout,'size':im.size,'boxes':boxes,'difficulty':level,'parameters':parameters,'font':f.name,'geometry':'approximate' if kind=='elastic' else 'bbox'}
     (root/'private'/'truth.enc').write_bytes(enc.encrypt(json.dumps(labels,ensure_ascii=False).encode()))
     if n>=11650 and pool: (root.parent/'coverage_done').touch()

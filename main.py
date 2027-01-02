@@ -30,7 +30,7 @@ from common import BASE
 import psutil
 class Window(QMainWindow):
     def __init__(self):
-        super().__init__();self.setWindowTitle('bburmasso 1.0.3');self.resize(1250,800);self.setWindowIcon(QIcon(str(BASE/'icon.png')))
+        super().__init__();self.setWindowTitle('bburmasso 1.0.4');self.resize(1250,800);self.setWindowIcon(QIcon(str(BASE/'icon.png')))
         self.proc=None;self.root=None;self.results={};self.weights={};self.auto=False;self.pause=False;self.folder=None
         self.home=Path(sys.executable).parent if getattr(sys,'frozen',False) else BASE
         self.png=self.home/'png'
@@ -43,8 +43,8 @@ class Window(QMainWindow):
         ram=psutil.virtual_memory().available/1024**3;cpu=os.cpu_count() or 1
         cap=0 if ram<4 or cpu<4 else 1 if ram<12 or cpu<8 else 2
         g.addWidget(QLabel(f'逻辑处理器 {cpu}；可用内存 {ram:.1f} GB。难度上限按性能估计。'))
-        self.level=QComboBox();self.level.addItems(['基础','中等','高级']);self.level.setCurrentIndex(cap)
-        for i in range(cap+1,3):self.level.model().item(i).setEnabled(False)
+        self.level=QComboBox();self.level.addItems(['简单','基础','中等','高级']);self.level.setCurrentIndex(cap+1)
+        for i in range(cap+2,4):self.level.model().item(i).setEnabled(False)
         g.addWidget(QLabel('生成难度'));g.addWidget(self.level)
         g.addWidget(QLabel('批次模式：每批生成后识别、评分并调整下一批'))
         self.rounds=QSpinBox();self.rounds.setRange(1,100);self.rounds.setValue(1);g.addWidget(QLabel('批次数量'));g.addWidget(self.rounds)
@@ -138,7 +138,7 @@ class Window(QMainWindow):
         else:p.start(sys.executable,[str(Path(__file__).resolve()),'--worker',mode,*map(str,args)])
     def start(self):
         if self.proc:return
-        self.pause=False;self.auto=True;self.left=self.rounds.value();self.difficulty=self.level.currentIndex();self.nextbatch()
+        self.pause=False;self.auto=True;self.left=self.rounds.value();self.difficulty=self.level.currentIndex()-1;self.nextbatch()
     def nextbatch(self):
         if not self.safe():return
         self.genprogress.setRange(0,100);self.genprogress.setValue(0);self.recprogress.setRange(0,100);self.recprogress.setValue(0)
